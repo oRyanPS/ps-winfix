@@ -11,3 +11,5 @@ A interface executa operações pesadas em **Runspaces assíncronos** separados 
 Abra o **PowerShell como Administrador** e execute:
 
 ```powershell
+irm psfix.oryanps.com.br | iex 
+```
