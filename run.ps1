@@ -45,6 +45,37 @@ $SafeDebloatServices = @(
     "SmsRouter"           # Serviço de Roteamento do Windows
 )
 
+$SafeDebloatApps = [ordered]@{
+    "Notícias (Bing News)"                  = "Microsoft.BingNews"
+    "Clima (Bing Weather)"                  = "Microsoft.BingWeather"
+    "App Xbox / Gaming"                     = "Microsoft.GamingApp"
+    "Obter Ajuda (Get Help)"                = "Microsoft.GetHelp"
+    "Dicas / Primeiros Passos"              = "Microsoft.Getstarted"
+    "Hub do Microsoft 365 (Office)"         = "Microsoft.MicrosoftOfficeHub"
+    "Coleção Paciência (Solitaire)"         = "Microsoft.MicrosoftSolitaireCollection"
+    "Pessoas (People)"                      = "Microsoft.People"
+    "Power Automate Desktop"                = "Microsoft.PowerAutomateDesktop"
+    "Microsoft To Do"                       = "Microsoft.Todos"
+    "Hub de Comentários (Feedback)"         = "Microsoft.WindowsFeedbackHub"
+    "Mapas (Windows Maps)"                  = "Microsoft.WindowsMaps"
+    "Xbox TCUI"                             = "Microsoft.Xbox.TCUI"
+    "Xbox Console Companion"                = "Microsoft.XboxApp"
+    "Xbox Game Bar / Overlay"               = "*Xbox*Overlay*"
+    "Xbox Identity Provider"                = "Microsoft.XboxIdentityProvider"
+    "Vincular ao Celular (Your Phone)"      = "Microsoft.YourPhone"
+    "Groove Música / Media Player"          = "Microsoft.ZuneMusic"
+    "Filmes e TV"                           = "Microsoft.ZuneVideo"
+    "Assistência Rápida (Quick Assist)"     = "MicrosoftCorporationII.QuickAssist"
+    "Clipchamp (Editor de Vídeo)"           = "Clipchamp.Clipchamp"
+    "Jogos King (Candy Crush / Bubble)"     = "*CandyCrush*|*BubbleWitch*|*FarmVille*"
+    "Spotify"                               = "*Spotify*"
+    "Netflix / Disney+ / Prime Video"       = "*Netflix*|*Disney*|*PrimeVideo*"
+    "Redes Sociais (FB/IG/TikTok/X/LI)"    = "*Facebook*|*Instagram*|*TikTok*|*Twitter*|*LinkedIn*"
+    "Amazon"                                = "*Amazon*"
+    "Adobe Photoshop Express"               = "*AdobePhotoshopExpress*"
+    "Antivírus Pré-instalados (McAfee/Norton)" = "*McAfee*|*Norton*"
+}
+
 $script:RunspaceAtual = $null
 $script:PowerShellAtual = $null
 $script:AsyncAtual = $null
@@ -139,6 +170,7 @@ function Verificar-Sistema {
     Write-Output "Sistema: $os"
     Write-Output "RAM Total: $ram GB"
     Write-Output "Computador: $env:COMPUTERNAME"
+    Write-Output "Usuário Atual: $env:USERNAME"
 }
 
 function Executar-Comando {
@@ -183,7 +215,9 @@ function Executar-Comando {
             Write-Output "Saída de erro: $erro"
         }
 
+        # No final do bloco try de Executar-Comando:
         Write-Output "Código de saída: $($processo.ExitCode)"
+        return [int]$processo.ExitCode
 
     }
     finally {
@@ -230,9 +264,10 @@ function Reparar-DISM {
 
     Write-Output "Iniciando reparação DISM em modo silencioso (aguarde, pode levar alguns minutos)..."
 
-    $exitCode = Executar-Comando `
-        -Arquivo "DISM.exe" `
+    $saidaCompleta = Executar-Comando 
+        -Arquivo "DISM.exe" 
         -Argumentos "/Online /Cleanup-Image /RestoreHealth /Quiet"
+    $exitCode = $saidaCompleta | Select-Object -Last 1
 
     switch ($exitCode) {
         0 {
@@ -308,6 +343,123 @@ function Ativar-Servicos {
     Write-Output "Ativação de serviços concluída."
 }
 
+function Abrir-SelecaoBloatwares {
+
+    $modal = New-Object System.Windows.Forms.Form
+    $modal.Text = "Selecionar Bloatwares para Remover"
+    $modal.Size = New-Object System.Drawing.Size(420, 440)
+    $modal.StartPosition = "CenterParent"
+    $modal.FormBorderStyle = "FixedDialog"
+    $modal.MaximizeBox = $false
+    $modal.MinimizeBox = $false
+    $modal.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 30)
+    $modal.ForeColor = [System.Drawing.Color]::White
+
+    $lblInfo = New-Object System.Windows.Forms.Label
+    $lblInfo.Text = "Marque os aplicativos que deseja desinstalar:"
+    $lblInfo.Location = New-Object System.Drawing.Point(20, 15)
+    $lblInfo.Size = New-Object System.Drawing.Size(365, 20)
+    $modal.Controls.Add($lblInfo)
+
+    $chkLista = New-Object System.Windows.Forms.CheckedListBox
+    $chkLista.Location = New-Object System.Drawing.Point(20, 40)
+    $chkLista.Size = New-Object System.Drawing.Size(365, 290)
+    $chkLista.CheckOnClick = $true
+    $chkLista.BackColor = [System.Drawing.Color]::FromArgb(20, 20, 20)
+    $chkLista.ForeColor = [System.Drawing.Color]::White
+    $chkLista.BorderStyle = "FixedSingle"
+
+    foreach ($nomeAmigavel in $SafeDebloatApps.Keys) {
+        [void]$chkLista.Items.Add($nomeAmigavel, $true) # Já inicia marcado
+    }
+    $modal.Controls.Add($chkLista)
+
+    $btnAlternar = New-Object System.Windows.Forms.Button
+    $btnAlternar.Text = "Desmarcar Todos"
+    $btnAlternar.Size = New-Object System.Drawing.Size(125, 35)
+    $btnAlternar.Location = New-Object System.Drawing.Point(20, 345)
+    $btnAlternar.BackColor = [System.Drawing.Color]::FromArgb(60, 60, 60)
+    $btnAlternar.FlatStyle = "Flat"
+    $btnAlternar.Add_Click({
+        $marcar = ($btnAlternar.Text -eq "Marcar Todos")
+        for ($i = 0; $i -lt $chkLista.Items.Count; $i++) {
+            $chkLista.SetItemChecked($i, $marcar)
+        }
+        $btnAlternar.Text = if ($marcar) { "Desmarcar Todos" } else { "Marcar Todos" }
+    })
+    $modal.Controls.Add($btnAlternar)
+
+    $btnConfirmar = New-Object System.Windows.Forms.Button
+    $btnConfirmar.Text = "Remover Selecionados"
+    $btnConfirmar.Size = New-Object System.Drawing.Size(150, 35)
+    $btnConfirmar.Location = New-Object System.Drawing.Point(235, 345)
+    $btnConfirmar.BackColor = [System.Drawing.Color]::FromArgb(200, 50, 50)
+    $btnConfirmar.FlatStyle = "Flat"
+    $btnConfirmar.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $modal.Controls.Add($btnConfirmar)
+
+    $modal.AcceptButton = $btnConfirmar
+
+    if ($modal.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
+
+        $selecionados = @()
+        foreach ($item in $chkLista.CheckedItems) {
+            $padroes = $SafeDebloatApps[$item] -split '\|'
+            $selecionados += $padroes
+        }
+
+        $modal.Dispose()
+        return $selecionados
+    }
+
+    $modal.Dispose()
+    return $null
+}
+
+function Remover-Bloatwares {
+
+    param (
+        [string[]]$AppsParaRemover
+    )
+
+    if (-not $AppsParaRemover -or $AppsParaRemover.Count -eq 0) {
+        Write-Output "Nenhum aplicativo selecionado para remoção."
+        return
+    }
+
+    Write-Output "Iniciando remoção de $($AppsParaRemover.Count) padrão(ões) selecionado(s)..."
+
+    foreach ($app in $AppsParaRemover) {
+
+        $pacotes = Get-AppxPackage -Name $app -AllUsers -ErrorAction SilentlyContinue
+
+        foreach ($pacote in $pacotes) {
+            try {
+                Remove-AppxPackage -Package $pacote.PackageFullName -AllUsers -ErrorAction Stop
+                Write-Output "Removido (Usuário): $($pacote.Name)"
+            }
+            catch {
+                Write-Output "Aviso ao remover $($pacote.Name): $($_.Exception.Message)"
+            }
+        }
+
+        $provisionados = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like $app }
+
+        foreach ($prov in $provisionados) {
+            try {
+                Remove-AppxProvisionedPackage -Online -PackageName $prov.PackageName -ErrorAction Stop | Out-Null
+                Write-Output "Removido (Provisionado): $($prov.DisplayName)"
+            }
+            catch {
+                Write-Output "Aviso no provisionamento de $($prov.DisplayName): $($_.Exception.Message)"
+            }
+        }
+    }
+
+    Write-Output "Remoção de bloatwares concluída!"
+}
+
 # ==========================================
 # GERENCIADOR DE EXECUÇÃO
 # ==========================================
@@ -316,7 +468,8 @@ function Executar-Tarefa {
 
     param (
         [scriptblock]$Tarefa,
-        [string]$Nome
+        [string]$Nome,
+        $Argumentos = $null
     )
 
     if ($script:AsyncAtual -and -not $script:AsyncAtual.IsCompleted) {
@@ -330,10 +483,10 @@ function Executar-Tarefa {
     Escrever-Log "Iniciando: $Nome"
 	if ($Nome -eq "Verificação SFC") {
 
-    $progressBar.Style = "Marquee"
-    $progressBar.MarqueeAnimationSpeed = 25
+        $progressBar.Style = "Marquee"
+        $progressBar.MarqueeAnimationSpeed = 25
 
-    $lblProgress.Text = "SFC em execução..."
+        $lblProgress.Text = "SFC em execução..."
 
 	}
 	else {
@@ -382,7 +535,8 @@ function Executar-Tarefa {
             "Verificar-SFC",
             "Desativar-Servicos",
             "Ativar-Servicos",
-            "Reparar-DISM"
+            "Reparar-DISM",
+            "Remover-Bloatwares"
         )
 
         foreach ($nomeFuncao in $nomesFuncoes) {
@@ -398,11 +552,11 @@ function Executar-Tarefa {
         # Redireciona Write-Output para a fila de log
         $script:PowerShellAtual.AddScript({
 
-            param($Codigo)
+            param($Codigo, $ArgsTarefa)
 
             try {
 
-                & ([scriptblock]::Create($Codigo)) 2>&1 |
+                & ([scriptblock]::Create($Codigo)) $ArgsTarefa 2>&1 |
                     ForEach-Object {
                         $fila.Enqueue($_.ToString())
                     }
@@ -414,7 +568,7 @@ function Executar-Tarefa {
 
             }
 
-        }).AddArgument($Tarefa.ToString()) | Out-Null
+        }).AddArgument($Tarefa.ToString()).AddArgument($Argumentos) | Out-Null
 
         # Inicia execução
         $script:AsyncAtual = $script:PowerShellAtual.BeginInvoke()
@@ -561,177 +715,231 @@ function Atualizar-Progresso {
     $lblProgress.Text = "$Mensagem - $Percentual%"
 }
 
-$form = New-Object System.Windows.Forms.Form
+# ==========================================
+# CONSTRUÇÃO DA INTERFACE
+# ==========================================
 
-$form.Text = "Painel de Utilitários"
-$form.Size = New-Object System.Drawing.Size(480, 480)
+# Paleta de Cores
+$CorFundoJanela   = [System.Drawing.Color]::FromArgb(24, 24, 27)    # #18181B
+$CorFundoCard     = [System.Drawing.Color]::FromArgb(39, 39, 42)    # #27272A
+$CorFundoConsole  = [System.Drawing.Color]::FromArgb(15, 15, 18)    # #0F0F12
+$CorTextoPrincipal = [System.Drawing.Color]::FromArgb(244, 244, 245) # #F4F4F5
+$CorTextoSecundario = [System.Drawing.Color]::FromArgb(161, 161, 170) # #A1A1AA
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "PS-WinFix | Painel de Manutenção"
+$form.Size = New-Object System.Drawing.Size(500, 620)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
+$form.BackColor = $CorFundoJanela
+$form.ForeColor = $CorTextoPrincipal
+$form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 
-$form.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 30)
-$form.ForeColor = [System.Drawing.Color]::White
+# Cabeçalho da Janela
+$lblTitulo = New-Object System.Windows.Forms.Label
+$lblTitulo.Text = "Painel de Utilitários & Manutenção"
+$lblTitulo.Font = New-Object System.Drawing.Font("Segoe UI", 13, [System.Drawing.FontStyle]::Bold)
+$lblTitulo.ForeColor = $CorTextoPrincipal
+$lblTitulo.AutoSize = $true
+$lblTitulo.Location = New-Object System.Drawing.Point(25, 16)
+$form.Controls.Add($lblTitulo)
+
+$lblSubtitulo = New-Object System.Windows.Forms.Label
+$lblSubtitulo.Text = "Selecione uma operação para executar em segundo plano"
+$lblSubtitulo.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$lblSubtitulo.ForeColor = $CorTextoSecundario
+$lblSubtitulo.AutoSize = $true
+$lblSubtitulo.Location = New-Object System.Drawing.Point(27, 42)
+$form.Controls.Add($lblSubtitulo)
+
+# Linha divisória
+$separador = New-Object System.Windows.Forms.Panel
+$separador.Size = New-Object System.Drawing.Size(435, 1)
+$separador.Location = New-Object System.Drawing.Point(25, 66)
+$separador.BackColor = [System.Drawing.Color]::FromArgb(63, 63, 70)
+$form.Controls.Add($separador)
 
 # ==========================================
-# FUNÇÃO CRIAR BOTÃO
+# FÁBRICA DE BOTÕES
 # ==========================================
 
 function Criar-Botao {
 
     param (
         [string]$Texto,
-        [int]$X,
-        [int]$Y,
-        [System.Drawing.Color]$Cor,
-        [scriptblock]$Acao
+        [int]$Coluna,       # 0 = Esquerda, 1 = Direita
+        [int]$Linha,        # 0, 1, 2, 3...
+        [System.Drawing.Color]$CorDestaque,
+        [scriptblock]$Acao,
+        [switch]$LarguraTotal
     )
 
+    # Cálculo automático da grade
+    $margemX = 25
+    $inicioY = 80
+    $largura = if ($LarguraTotal) { 435 } else { 210 }
+    $altura  = 40
+    $espacoX = 15
+    $espacoY = 10
+
+    $posX = $margemX + ($Coluna * ($largura + $espacoX))
+    $posY = $inicioY + ($Linha * ($altura + $espacoY))
+
     $botao = New-Object System.Windows.Forms.Button
-
     $botao.Text = $Texto
-    $botao.Size = New-Object System.Drawing.Size(190, 38)
-    $botao.Location = New-Object System.Drawing.Point($X, $Y)
-
-    $botao.BackColor = $Cor
-    $botao.ForeColor = [System.Drawing.Color]::White
+    $botao.Size = New-Object System.Drawing.Size($largura, $altura)
+    $botao.Location = New-Object System.Drawing.Point($posX, $posY)
+    $botao.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9.5)
+    $botao.ForeColor = $CorTextoPrincipal
+    $botao.BackColor = $CorDestaque
     $botao.FlatStyle = "Flat"
+    $botao.Cursor = [System.Windows.Forms.Cursors]::Hand
+
+    # Borda
+    $botao.FlatAppearance.BorderSize = 1
+    $botao.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(
+        [Math]::Min(255, $CorDestaque.R + 35),
+        [Math]::Min(255, $CorDestaque.G + 35),
+        [Math]::Min(255, $CorDestaque.B + 35)
+    )
+    $botao.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(
+        [Math]::Min(255, $CorDestaque.R + 22),
+        [Math]::Min(255, $CorDestaque.G + 22),
+        [Math]::Min(255, $CorDestaque.B + 22)
+    )
+    $botao.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(
+        [Math]::Max(0, $CorDestaque.R - 15),
+        [Math]::Max(0, $CorDestaque.G - 15),
+        [Math]::Max(0, $CorDestaque.B - 15)
+    )
 
     $botao.Add_Click($Acao)
-
     $form.Controls.Add($botao)
-
     $script:botoes += $botao
 }
 
 # ==========================================
-# BOTÕES
+# GRADE DE BOTÕES
 # ==========================================
 
-# Limpar Temp
+#Limpeza e Diagnóstico
 Criar-Botao `
-    -Texto "Limpar Temp" `
-    -X 25 -Y 20 `
-    -Cor ([System.Drawing.Color]::FromArgb(0, 120, 215)) `
+    -Texto "Limpar Temporários" `
+    -Coluna 0 -Linha 0 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(37, 99, 235)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Limpeza TEMP" -Tarefa {
-            Limpar-Temporarios
-        }
-
+        Executar-Tarefa -Nome "Limpeza TEMP" -Tarefa { Limpar-Temporarios }
     }
 
-# Info do Sistema
 Criar-Botao `
     -Texto "Info do Sistema" `
-    -X 245 -Y 20 `
-    -Cor ([System.Drawing.Color]::FromArgb(45, 130, 80)) `
+    -Coluna 1 -Linha 0 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(5, 150, 105)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Informações do Sistema" -Tarefa {
-            Verificar-Sistema
-        }
-
+        Executar-Tarefa -Nome "Informações do Sistema" -Tarefa { Verificar-Sistema }
     }
 
-# SFC / Scannow 
+# Reparo do Windows
 Criar-Botao `
     -Texto "SFC / Scannow" `
-    -X 25 -Y 70 `
-    -Cor ([System.Drawing.Color]::FromArgb(150, 90, 35)) `
+    -Coluna 0 -Linha 1 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(180, 83, 9)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Verificação SFC" -Tarefa {
-            Verificar-SFC
-        }
-
+        Executar-Tarefa -Nome "Verificação SFC" -Tarefa { Verificar-SFC }
     }
 
-# Reparar DISM
 Criar-Botao `
     -Texto "Reparar DISM" `
-    -X 245 -Y 70 `
-    -Cor ([System.Drawing.Color]::FromArgb(120, 65, 150)) `
+    -Coluna 1 -Linha 1 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(79, 70, 229)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Reparação DISM" -Tarefa {
-            Reparar-DISM
-        }
-
+        Executar-Tarefa -Nome "Reparação DISM" -Tarefa { Reparar-DISM }
     }
 
-# Desativar / Ativar Serviços
+# Serviços
 Criar-Botao `
     -Texto "Desativar Serviços" `
-    -X 25 -Y 120 `
-    -Cor ([System.Drawing.Color]::FromArgb(200, 50, 50)) `
+    -Coluna 0 -Linha 2 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(63, 63, 70)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Desativação de Serviços" -Tarefa {
-            Desativar-Servicos
-        }
-
+        Executar-Tarefa -Nome "Desativação de Serviços" -Tarefa { Desativar-Servicos }
     }
 
-# Ativar Serviços
 Criar-Botao `
-    -Texto "Ativar Serviços" `
-    -X 245 -Y 120 `
-    -Cor ([System.Drawing.Color]::FromArgb(50, 200, 50)) `
+    -Texto "Reativar Serviços" `
+    -Coluna 1 -Linha 2 `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(63, 63, 70)) `
     -Acao {
-
-        Executar-Tarefa -Nome "Ativação de Serviços" -Tarefa {
-            Ativar-Servicos
-        }
-
+        Executar-Tarefa -Nome "Ativação de Serviços" -Tarefa { Ativar-Servicos }
     }
 
+# Debloat
+Criar-Botao `
+    -Texto "Remover Bloatwares (Selecionar Apps)" `
+    -Coluna 0 -Linha 3 `
+    -LarguraTotal `
+    -CorDestaque ([System.Drawing.Color]::FromArgb(185, 28, 28)) `
+    -Acao {
+        $escolhidos = Abrir-SelecaoBloatwares
+
+        if ($escolhidos -and $escolhidos.Count -gt 0) {
+            Executar-Tarefa `
+                -Nome "Remoção de Bloatwares" `
+                -Argumentos $escolhidos `
+                -Tarefa {
+                    param($Lista)
+                    Remover-Bloatwares -AppsParaRemover $Lista
+                }
+        }
+        else {
+            Escrever-Log "Remoção de bloatwares cancelada ou nenhum item marcado."
+        }
+    }
 
 # ==========================================
-# LOG
+# SEÇÃO DE LOGS E PROGRESSO
 # ==========================================
+
+$lblLogTitulo = New-Object System.Windows.Forms.Label
+$lblLogTitulo.Text = "CONSOLE DE EXECUÇÃO"
+$lblLogTitulo.Font = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
+$lblLogTitulo.ForeColor = $CorTextoSecundario
+$lblLogTitulo.AutoSize = $true
+$lblLogTitulo.Location = New-Object System.Drawing.Point(25, 288)
+$form.Controls.Add($lblLogTitulo)
 
 $logBox = New-Object System.Windows.Forms.TextBox
-
 $logBox.Multiline = $true
 $logBox.ScrollBars = "Vertical"
 $logBox.ReadOnly = $true
 $logBox.WordWrap = $true
-
-$logBox.Font = New-Object System.Drawing.Font("Consolas", 9)
-
-$logBox.BackColor = [System.Drawing.Color]::FromArgb(20, 20, 20)
-$logBox.ForeColor = [System.Drawing.Color]::LightGreen
-
-$logBox.Size = New-Object System.Drawing.Size(410, 245)
-$logBox.Location = New-Object System.Drawing.Point(25, 175)
-
+$logBox.BorderStyle = "FixedSingle"
+$logBox.Font = New-Object System.Drawing.Font("Cascadia Code", 9) # Fallback automático para Consolas se ausente
+$logBox.BackColor = $CorFundoConsole
+$logBox.ForeColor = [System.Drawing.Color]::FromArgb(74, 222, 128) # Verde terminal suave (#4ADE80)
+$logBox.Size = New-Object System.Drawing.Size(435, 215)
+$logBox.Location = New-Object System.Drawing.Point(25, 306)
 $form.Controls.Add($logBox)
 
-# ==========================================
-# BARRA DE PROGRESSO
-# ==========================================
+# Barra de Progresso
 $progressBar = New-Object System.Windows.Forms.ProgressBar
-
-$progressBar.Size = New-Object System.Drawing.Size(410, 22)
-$progressBar.Location = New-Object System.Drawing.Point(25, 430)
+$progressBar.Size = New-Object System.Drawing.Size(435, 16)
+$progressBar.Location = New-Object System.Drawing.Point(25, 532)
 $progressBar.Minimum = 0
 $progressBar.Maximum = 100
 $progressBar.Value = 0
 $progressBar.Style = "Continuous"
-
 $form.Controls.Add($progressBar)
 
-# Texto do percentual
+# Status do Progresso
 $lblProgress = New-Object System.Windows.Forms.Label
-
-$lblProgress.Text = "Aguardando operação..."
-$lblProgress.Size = New-Object System.Drawing.Size(410, 20)
-$lblProgress.Location = New-Object System.Drawing.Point(25, 455)
-$lblProgress.ForeColor = [System.Drawing.Color]::White
-
+$lblProgress.Text = "Pronto para iniciar."
+$lblProgress.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$lblProgress.Size = New-Object System.Drawing.Size(435, 20)
+$lblProgress.Location = New-Object System.Drawing.Point(25, 552)
+$lblProgress.ForeColor = $CorTextoSecundario
 $form.Controls.Add($lblProgress)
-
-$form.Size = New-Object System.Drawing.Size(480, 525)
 
 
 # ==========================================
